@@ -1,0 +1,9 @@
+# HumanBridge 7.0 — local invited beta
+
+This branch is NOT the public Render service. Run only on a trusted local machine. The HTTP listener is hardcoded to 127.0.0.1:8765, checks the client and host, and disables forwarded-header handling. Do not tunnel or proxy it. Use fictional fixtures only. No real money, accounts, external identity providers, public token issuance or financial operations. The database is local SQLite, separate from Neon and the public site.
+
+## Start
+
+From the repository root, create a Python virtual environment and install requirements.txt. Then use `python -m beta.app invite --role admin` locally to generate a single-use invitation (15 minutes). Do not share or commit it. Run `python -m beta.app serve` and open http://127.0.0.1:8765. Other roles: viewer, operator. Sessions expire after an hour; logout revokes the session. Secrets are generated locally, stored as hashes; no default username/password. Local session cookies are HttpOnly and SameSite strict; Secure is deliberately off ONLY for loopback HTTP. Before remote beta: HTTPS, secure cookies, external authentication/MFA, real authorization review, persistent audit storage, stronger rate limiting, backup/recovery, privacy/legal review and independent security testing.
+
+The local administration page reads the last 50 fictional events. Invites are CLI-only; no browser endpoint can create accounts or invites. A local SQLite file is stored outside the repo in ~/.humanbridge-beta. To run tests install httpx==0.28.1 and execute `python -m unittest discover -s beta/tests -v`. This is a prototype, not an audit or regulatory authorization.
