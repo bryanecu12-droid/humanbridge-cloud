@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -22,4 +22,4 @@ jobs:
           .venv/bin/python -m unittest discover -s beta/tests -v
           .venv/bin/python -m unittest discover -s tests -v
       - name: Verify browser interactions
-        run: .venv/bin/python -m tests.browser_design
+        run: PYTHONPATH=. .venv/bin/python tests/browser_design.py
