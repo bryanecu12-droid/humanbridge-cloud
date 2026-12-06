@@ -1,0 +1,25 @@
+name: HumanDesign v7.1 browser and regression tests
+on:
+  push:
+    branches: [design-v7.1]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt httpx==0.28.1 playwright==1.51.0
+          .venv/bin/python -m playwright install --with-deps chromium
+      - name: Verify HTTP and role boundaries
+        run: |
+          .venv/bin/python -m unittest discover -s beta/tests -v
+          .venv/bin/python -m unittest discover -s tests -v
+      - name: Verify browser interactions
+        run: .venv/bin/python -m tests.browser_design
