@@ -11,3 +11,7 @@ The local administration page reads the last 50 fictional events. Invites are CL
 ## HumanAdmin 7.2
 
 Local admin can create single-use viewer/operator invitations, revoke pending invitations and active sessions, inspect test aliases and toggle informational visibility. Admin invitations remain CLI-only. Changes are transactional and logged. Codes and session tokens are hashed at rest and not listed in overview/activity. No financial operations can be enabled. Existing SQLite databases gain a module_visibility table on startup. The beta remains loopback-only; production authentication, MFA and remote security review are not implemented.
+
+## HumanFinance 7.3
+
+Fictional 1–36 month cash-flow scenario engine, integer cents and basis points. Operator/admin only. Campaign gross volume settles next month with refunds and fee deductions. Client pending balances are never corporate cash. Processor costs are paid by the company in collection month. Subscriptions are modeled as collected less defaults in the same month; no recovery, no loan losses. Fee is assumed net of indirect taxes. No tax calculation, CAPEX, financing, interest, real market forecasts or custody; no real financial actions. Negative cash is theoretical funding need, not actual borrowing. Reserve target is fixed costs times months, not regulatory capital. Presets are invented examples, not projections. The local beta and its SQLite data remain separate from Render and Neon.
