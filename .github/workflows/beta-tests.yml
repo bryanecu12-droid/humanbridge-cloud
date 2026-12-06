@@ -1,0 +1,23 @@
+name: HumanBridge 7.0 local beta checks
+on:
+  push:
+    branches: [beta-v7.0]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install test dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt httpx==0.28.1
+      - name: Compile and run tests
+        run: |
+          .venv/bin/python -m compileall -q beta service.py integration.py compliance.py
+          .venv/bin/python -m unittest discover -s beta/tests -v
+          .venv/bin/python -m unittest discover -s tests -v
