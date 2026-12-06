@@ -5,11 +5,12 @@ from contextlib import contextmanager
 from pathlib import Path
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from typing import Literal
 
 ROOT=Path(__file__).resolve().parent
 ROLES={"viewer","operator","admin"}
-PERMISSIONS={"viewer":["view_demo"],"operator":["view_demo","review_demo"],"admin":["view_demo","review_demo","inspect_activity"]}
+PERMISSIONS={"viewer":["view_demo"],"operator":["view_demo","review_demo"],"admin":["view_demo","review_demo","inspect_activity","manage_demo"]}
 MODULES=[("HumanDonate","Donaciones condicionadas"),("HumanCredit","Comparación educativa de préstamos"),("HumanEstate","Viviendas y revisión documental"),("HumanSwap","Intercambio experimental"),("HumanToken","HUMTEST: prueba local"),("HumanAI","Guía educativa predefinida"),("HumanWallet","Carteras experimentales"),("HumanBusiness","Organizaciones de ejemplo"),("HumanGlobal","Ecosistema internacional")]
 COOKIE="hb_beta_session"
 SESSION_SECONDS=3600
@@ -39,7 +40,9 @@ def initialize(path):
     with connection(path) as c:
         c.executescript("""CREATE TABLE IF NOT EXISTS invites (code_hash TEXT PRIMARY KEY, alias TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('viewer','operator','admin')), expires INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0 CHECK(used IN (0,1)));
         CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, alias TEXT NOT NULL, role TEXT NOT NULL, expires INTEGER NOT NULL);
-        CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, alias TEXT NOT NULL, action TEXT NOT NULL, created INTEGER NOT NULL);""")
+        CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY, alias TEXT NOT NULL, action TEXT NOT NULL, created INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS module_visibility (name TEXT PRIMARY KEY, visible INTEGER NOT NULL CHECK(visible IN (0,1)));""")
+        c.executemany("INSERT OR IGNORE INTO module_visibility VALUES (?,1)",[(n,) for n,_ in MODULES])
 def create_invite(path,role,ttl=900):
     if role not in ROLES or not 1<=ttl<=3600: raise ValueError("Invalid fixture invitation")
     initialize(path)
@@ -51,6 +54,16 @@ def create_invite(path,role,ttl=900):
 class Login(BaseModel):
     model_config=ConfigDict(extra="forbid")
     code: str=Field(min_length=43,max_length=64,pattern=r"^[A-Za-z0-9_-]+$")
+class InviteRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    role: Literal["viewer","operator"]
+class RevokeRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    alias: str=Field(pattern=r"^demo-(viewer|operator)-[0-9a-f]{8}$")
+class VisibilityRequest(BaseModel):
+    model_config=ConfigDict(extra="forbid")
+    name: str=Field(max_length=32)
+    visible: StrictBool
 def create_app(path=None):
     path=Path(path or default_db())
     initialize(path)
@@ -66,7 +79,7 @@ def create_app(path=None):
             res=JSONResponse({"detail":"Method not allowed"},405)
         elif req.method=="POST" and req.headers.get("origin")!=ORIGIN:
             res=JSONResponse({"detail":"Origin rejected"},403)
-        elif req.method=="POST" and req.url.path not in ("/api/login","/api/logout"):
+        elif req.method=="POST" and req.url.path not in ("/api/login","/api/logout","/api/admin/invitations","/api/admin/revoke","/api/admin/visibility"):
             res=JSONResponse({"detail":"Not found"},404)
         else:
             res=await next(req)
@@ -79,6 +92,15 @@ def create_app(path=None):
             r=c.execute("SELECT alias,role FROM sessions WHERE token_hash=? AND expires>?",(digest(token),int(time.time()))).fetchone()
         if r is None or r["role"] not in ROLES: raise HTTPException(401,"Invitation required")
         return dict(r)
+    def admin_in_transaction(req,c):
+        token=req.cookies.get(COOKIE,"")
+        if not 43<=len(token)<=64: raise HTTPException(401,"Invitation required")
+        row=c.execute("SELECT alias,role FROM sessions WHERE token_hash=? AND expires>?",(digest(token),int(time.time()))).fetchone()
+        if row is None: raise HTTPException(401,"Invitation required")
+        if row["role"]!="admin": raise HTTPException(403,"Permission denied")
+        return row["alias"]
+    def record(c,actor,action):
+        c.execute("INSERT INTO events(alias,action,created) VALUES (?,?,?)",(actor,action,int(time.time())))
     @app.get("/")
     def index(): return FileResponse(ROOT/"index.html")
     @app.get("/assets/beta.css")
@@ -120,7 +142,9 @@ def create_app(path=None):
     @app.get("/api/modules")
     def modules(req:Request):
         session(req)
-        return {"fictional":True,"modules":[{"name":n,"description":d,"operations_enabled":False} for n,d in MODULES]}
+        with connection(path) as c:
+            visible={row["name"] for row in c.execute("SELECT name FROM module_visibility WHERE visible=1")}
+        return {"fictional":True,"modules":[{"name":n,"description":d,"operations_enabled":False} for n,d in MODULES if n in visible]}
     @app.get("/api/review")
     def review(req:Request):
         who=session(req)
@@ -133,6 +157,52 @@ def create_app(path=None):
         with connection(path) as c:
             rows=c.execute("SELECT alias,action,created FROM events ORDER BY id DESC LIMIT 50").fetchall()
         return {"fictional":True,"events":[dict(row) for row in rows]}
+    @app.get("/api/admin/overview")
+    def overview(req:Request):
+        with connection(path) as c:
+            admin_in_transaction(req,c)
+            now=int(time.time())
+            members=c.execute("""SELECT i.alias,i.role,i.expires,i.used,
+                EXISTS(SELECT 1 FROM sessions s WHERE s.alias=i.alias AND s.expires>?) AS active
+                FROM invites i WHERE i.role IN ('viewer','operator') ORDER BY i.expires DESC LIMIT 100""",(now,)).fetchall()
+            states=c.execute("SELECT name,visible FROM module_visibility ORDER BY name").fetchall()
+        return {"fictional":True,"financial_operations_enabled":False,
+                "members":[{"alias":m["alias"],"role":m["role"],"active":bool(m["active"]),
+                            "pending":not m["used"] and m["expires"]>now} for m in members],
+                "modules":[{"name":m["name"],"visible":bool(m["visible"]),"operations_enabled":False} for m in states]}
+    @app.post("/api/admin/invitations")
+    def invite(req:Request,data:InviteRequest):
+        now=int(time.time())
+        with connection(path) as c:
+            c.execute("BEGIN IMMEDIATE")
+            actor=admin_in_transaction(req,c)
+            if c.execute("SELECT count(*) FROM invites WHERE used=0 AND expires>?",(now,)).fetchone()[0]>=30:
+                raise HTTPException(429,"Pending invitation limit")
+            token=secrets.token_urlsafe(32)
+            alias="demo-"+data.role+"-"+secrets.token_hex(4)
+            c.execute("INSERT INTO invites(code_hash,alias,role,expires) VALUES (?,?,?,?)",(digest(token),alias,data.role,now+900))
+            record(c,actor,"invite_created:"+alias)
+        return {"code":token,"alias":alias,"expires_in":900}
+    @app.post("/api/admin/revoke")
+    def revoke(req:Request,data:RevokeRequest):
+        with connection(path) as c:
+            c.execute("BEGIN IMMEDIATE")
+            actor=admin_in_transaction(req,c)
+            if c.execute("SELECT 1 FROM invites WHERE alias=? AND role IN ('viewer','operator')",(data.alias,)).fetchone() is None:
+                raise HTTPException(404,"Unknown test alias")
+            c.execute("UPDATE invites SET used=1 WHERE alias=?",(data.alias,))
+            c.execute("DELETE FROM sessions WHERE alias=? AND role IN ('viewer','operator')",(data.alias,))
+            record(c,actor,"access_revoked:"+data.alias)
+        return {"ok":True}
+    @app.post("/api/admin/visibility")
+    def visibility(req:Request,data:VisibilityRequest):
+        with connection(path) as c:
+            c.execute("BEGIN IMMEDIATE")
+            actor=admin_in_transaction(req,c)
+            if data.name not in {n for n,_ in MODULES}: raise HTTPException(422,"Unknown department")
+            c.execute("UPDATE module_visibility SET visible=? WHERE name=?",(int(data.visible),data.name))
+            record(c,actor,"visibility:"+data.name+":"+str(data.visible))
+        return {"ok":True,"operations_enabled":False}
     return app
 if __name__=="__main__":
     import argparse
