@@ -1,5 +1,5 @@
 """Bounded read-only connection to the fictional demo schema. Never expose credentials."""
-import os, time, threading
+import os, time, threading, ssl
 from urllib.parse import urlsplit
 import psycopg
 from psycopg.rows import dict_row
@@ -17,7 +17,10 @@ def snapshot():
             u=urlsplit(url)
             if u.scheme not in ("postgresql","postgres") or not u.hostname or not u.hostname.endswith(".neon.tech") or u.username!="hb_demo_reader" or u.path!="/humanbridge":
                 raise ValueError("Database configuration unavailable")
-            with psycopg.connect(url,sslmode="verify-full",connect_timeout=5,options="-c default_transaction_read_only=on -c statement_timeout=3000",row_factory=dict_row) as conn:
+            ca=ssl.get_default_verify_paths().cafile
+            if not ca or not os.path.isfile(ca):
+                raise ValueError("Trusted CA bundle unavailable")
+            with psycopg.connect(url,sslmode="verify-full",sslrootcert=ca,connect_timeout=5,options="-c default_transaction_read_only=on -c statement_timeout=3000",row_factory=dict_row) as conn:
                 with conn.cursor() as cur:
                     cur.execute("SELECT id,title,demo_state FROM hb_demo.modules WHERE NOT operations_enabled ORDER BY id LIMIT 9")
                     modules=cur.fetchall()

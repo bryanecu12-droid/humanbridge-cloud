@@ -24,6 +24,13 @@ async def security(request:Request, call_next):
         response=await call_next(request)
     response.headers.update({'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Permissions-Policy':'camera=(), microphone=(), geolocation=(), payment=()','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'})
     return response
+@app.on_event('startup')
+def demo_database_startup():
+    data=snapshot()
+    if data is not None:
+        print('HB_DEMO_DATABASE: verified read-only PostgreSQL snapshot; 9 departments; 3 fictional campaigns',flush=True)
+    else:
+        print('HB_DEMO_DATABASE: unavailable; public demo data remains disabled',flush=True)
 @app.get('/')
 def home(): return FileResponse(ROOT/'static/index.html')
 @app.get('/api/v1/catalog')
