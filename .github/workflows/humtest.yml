@@ -1,0 +1,33 @@
+name: HUMTEST local EVM checks
+on:
+  push:
+    branches: [blockchain-v6.3]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.3.6
+      - name: Fetch versioned dependencies
+        working-directory: blockchain
+        run: |
+          set -eu
+          mkdir -p lib
+          git clone --depth 1 --branch v5.2.0 https://github.com/OpenZeppelin/openzeppelin-contracts.git lib/openzeppelin-contracts
+          git clone --depth 1 --branch v1.9.7 https://github.com/foundry-rs/forge-std.git lib/forge-std
+          git -C lib/openzeppelin-contracts rev-parse HEAD
+          git -C lib/forge-std rev-parse HEAD
+      - name: Compile and execute local EVM tests
+        working-directory: blockchain
+        run: |
+          forge --version
+          forge build
+          forge test -vv
