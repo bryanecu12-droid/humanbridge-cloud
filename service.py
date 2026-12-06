@@ -13,7 +13,7 @@ if not HIDDEN.issubset({m[0] for m in MODULES}): raise RuntimeError('Invalid mod
 HOST = os.getenv('RENDER_EXTERNAL_HOSTNAME','').strip().lower()
 if HOST and (not HOST.endswith('.onrender.com') or any(x in HOST for x in '/:* ')):
     raise RuntimeError('Invalid Render hostname')
-app = FastAPI(title='HumanBridge Cloud Preview',version='6.2',docs_url=None,redoc_url=None,openapi_url=None)
+app = FastAPI(title='HumanBridge Cloud Preview',version='6.4',docs_url=None,redoc_url=None,openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=['localhost','127.0.0.1','testserver']+([HOST] if HOST else []))
 @app.middleware('http')
 async def security(request:Request, call_next):
@@ -38,7 +38,7 @@ def entry(module:str,lang:str='es',country:str='ES'):
             return {'module':m,'access':'information_only','operations_enabled':False,'reason':c['text']['why']}
     raise HTTPException(404,'Unknown department')
 @app.get('/health')
-def health(): return {'status':'ok','version':'6.2','guide_self_checks':self_check(),'external_ai_enabled':False,'financial_operations_enabled':False,'registration_enabled':False,'database_required':False}
+def health(): return {'status':'ok','version':'6.4','guide_self_checks':self_check(),'external_ai_enabled':False,'financial_operations_enabled':False,'registration_enabled':False,'database_required':False}
 @app.get('/assistant')
 def assistant_page():
     if 'ai' in HIDDEN: raise HTTPException(403,'Guide disabled')
@@ -48,4 +48,12 @@ def assistant_guide(lang:str='es',topic:str|None=None):
     if 'ai' in HIDDEN: raise HTTPException(403,'Guide disabled')
     try: return guide(lang,topic)
     except ValueError: raise HTTPException(422,'Unsupported selection')
+@app.get('/token')
+def token_page():
+    if 'token' in HIDDEN: raise HTTPException(403,'Token preview disabled')
+    return FileResponse(ROOT/'static/token.html')
+@app.get('/api/v1/token/status')
+def token_status():
+    if 'token' in HIDDEN: raise HTTPException(403,'Token preview disabled')
+    return {'version':'6.4','symbol':'HUMTEST','decimals':18,'supply_design_units':100000000,'local_deployment_verified':True,'local_deployment_ephemeral':True,'local_chain_id':84532,'public_network_deployed':False,'public_contract_address':None,'public_transaction_hash':None,'price':None,'financial_operations_enabled':False,'evidence_run':'47588287453'}
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')

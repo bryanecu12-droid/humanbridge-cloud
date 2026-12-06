@@ -1,5 +1,5 @@
-# HumanBridge Cloud v6.2
+# HumanBridge Cloud v6.4
 
-Public information-only preview. HumanAI Guide provides curated educational answers in Spanish, English and Portuguese. No external model requests, free-text inputs, account registration, financial transactions or real funds. The financial laboratories remain offline.
+Information-only public preview. HumanAI Guide is curated, not generative. HUMTEST status is historical evidence of a verified ephemeral Anvil deployment, not a public testnet token. Public contract address and transaction hash are null. No wallet connections, registration, payments, external model requests or financial operations. No database or API key required.
 
-Deploy on Render Free, Python, Frankfurt. No database or API key required. /health reports 24 startup self-checks for the guide. /assistant displays the guide. GET /api/v1/guide accepts a fixed language and optional topic. No API billing is incurred by the guide. External generative AI is not integrated in this deployment.
+Deploy on Render Free, Python, Frankfurt. /token shows the status, /api/v1/token/status returns the same status in JSON, /assistant provides the guide, /health reports basic service health. The test contract and workflow live in the separate blockchain-v6.4 branch. Evidence: https://github.com/bryanecu12-droid/humanbridge-cloud/actions/runs/47588287453
