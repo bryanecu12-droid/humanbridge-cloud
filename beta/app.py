@@ -7,10 +7,11 @@ from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from typing import Literal
+from beta.finance import Inputs, simulate, PRESETS
 
 ROOT=Path(__file__).resolve().parent
 ROLES={"viewer","operator","admin"}
-PERMISSIONS={"viewer":["view_demo"],"operator":["view_demo","review_demo"],"admin":["view_demo","review_demo","inspect_activity","manage_demo"]}
+PERMISSIONS={"viewer":["view_demo"],"operator":["view_demo","review_demo","simulate_finance"],"admin":["view_demo","review_demo","inspect_activity","manage_demo","simulate_finance"]}
 MODULES=[("HumanDonate","Donaciones condicionadas"),("HumanCredit","Comparación educativa de préstamos"),("HumanEstate","Viviendas y revisión documental"),("HumanSwap","Intercambio experimental"),("HumanToken","HUMTEST: prueba local"),("HumanAI","Guía educativa predefinida"),("HumanWallet","Carteras experimentales"),("HumanBusiness","Organizaciones de ejemplo"),("HumanGlobal","Ecosistema internacional")]
 COOKIE="hb_beta_session"
 SESSION_SECONDS=3600
@@ -79,7 +80,7 @@ def create_app(path=None):
             res=JSONResponse({"detail":"Method not allowed"},405)
         elif req.method=="POST" and req.headers.get("origin")!=ORIGIN:
             res=JSONResponse({"detail":"Origin rejected"},403)
-        elif req.method=="POST" and req.url.path not in ("/api/login","/api/logout","/api/admin/invitations","/api/admin/revoke","/api/admin/visibility"):
+        elif req.method=="POST" and req.url.path not in ("/api/login","/api/logout","/api/admin/invitations","/api/admin/revoke","/api/admin/visibility","/api/finance/simulate"):
             res=JSONResponse({"detail":"Not found"},404)
         else:
             res=await next(req)
@@ -203,6 +204,16 @@ def create_app(path=None):
             c.execute("UPDATE module_visibility SET visible=? WHERE name=?",(int(data.visible),data.name))
             record(c,actor,"visibility:"+data.name+":"+str(data.visible))
         return {"ok":True,"operations_enabled":False}
+    @app.get("/api/finance/presets")
+    def finance_presets(req:Request):
+        who=session(req)
+        if "simulate_finance" not in PERMISSIONS[who["role"]]: raise HTTPException(403,"Permission denied")
+        return {"fictional":True,"presets":{k:v.model_dump() for k,v in PRESETS.items()}}
+    @app.post("/api/finance/simulate")
+    def finance_simulate(req:Request,data:Inputs):
+        who=session(req)
+        if "simulate_finance" not in PERMISSIONS[who["role"]]: raise HTTPException(403,"Permission denied")
+        return simulate(data)
     return app
 if __name__=="__main__":
     import argparse
