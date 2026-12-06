@@ -33,6 +33,6 @@ class PartnersTests(unittest.TestCase):
             self.assertIsNone(integration.snapshot())
             connect.assert_not_called()
     def test_existing_health(self):
-        self.assertEqual(self.client.get("/health").json()["version"],"6.6")
+        self.assertEqual(self.client.get("/health").json()["version"],"6.7")
         self.assertFalse(self.client.get("/health").json()["financial_operations_enabled"])
 if __name__=="__main__": unittest.main()
