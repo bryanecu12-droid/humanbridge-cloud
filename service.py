@@ -6,13 +6,14 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from catalog import catalogue, MODULES
+from humanai import guide, self_check
 ROOT = Path(__file__).resolve().parent
 HIDDEN = frozenset(x.strip() for x in os.getenv('HB_GLOBAL_HIDE_MODULES','').split(',') if x.strip())
 if not HIDDEN.issubset({m[0] for m in MODULES}): raise RuntimeError('Invalid module configuration')
 HOST = os.getenv('RENDER_EXTERNAL_HOSTNAME','').strip().lower()
 if HOST and (not HOST.endswith('.onrender.com') or any(x in HOST for x in '/:* ')):
     raise RuntimeError('Invalid Render hostname')
-app = FastAPI(title='HumanBridge Cloud Preview',version='6.1',docs_url=None,redoc_url=None,openapi_url=None)
+app = FastAPI(title='HumanBridge Cloud Preview',version='6.2',docs_url=None,redoc_url=None,openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=['localhost','127.0.0.1','testserver']+([HOST] if HOST else []))
 @app.middleware('http')
 async def security(request:Request, call_next):
@@ -37,5 +38,14 @@ def entry(module:str,lang:str='es',country:str='ES'):
             return {'module':m,'access':'information_only','operations_enabled':False,'reason':c['text']['why']}
     raise HTTPException(404,'Unknown department')
 @app.get('/health')
-def health(): return {'status':'ok','version':'6.1','financial_operations_enabled':False,'registration_enabled':False,'database_required':False}
+def health(): return {'status':'ok','version':'6.2','guide_self_checks':self_check(),'external_ai_enabled':False,'financial_operations_enabled':False,'registration_enabled':False,'database_required':False}
+@app.get('/assistant')
+def assistant_page():
+    if 'ai' in HIDDEN: raise HTTPException(403,'Guide disabled')
+    return FileResponse(ROOT/'static/guide.html')
+@app.get('/api/v1/guide')
+def assistant_guide(lang:str='es',topic:str|None=None):
+    if 'ai' in HIDDEN: raise HTTPException(403,'Guide disabled')
+    try: return guide(lang,topic)
+    except ValueError: raise HTTPException(422,'Unsupported selection')
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
