@@ -26,9 +26,11 @@ def snapshot():
                     modules=cur.fetchall()
                     cur.execute("SELECT id,title,goal_cents,simulated_cents,currency FROM hb_demo.campaigns WHERE fictional ORDER BY id LIMIT 3")
                     campaigns=cur.fetchall()
-                    if len(modules)!=9 or len(campaigns)!=3:
+                    cur.execute("SELECT id,category,title,scope FROM hb_demo.partner_directory WHERE fictional AND NOT commercial_enabled ORDER BY id LIMIT 6")
+                    partners=cur.fetchall()
+                    if len(modules)!=9 or len(campaigns)!=3 or len(partners)!=6:
                         raise ValueError("Unexpected demo snapshot")
-            _cached={"source":"postgresql","fictional":True,"financial_operations_enabled":False,"modules":modules,"campaigns":campaigns}
+            _cached={"source":"postgresql","fictional":True,"financial_operations_enabled":False,"modules":modules,"campaigns":campaigns,"partners":partners}
             _expires=time.monotonic()+300
         except Exception:
             _cached=None

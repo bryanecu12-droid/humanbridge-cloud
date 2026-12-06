@@ -14,7 +14,7 @@ if not HIDDEN.issubset({m[0] for m in MODULES}): raise RuntimeError('Invalid mod
 HOST = os.getenv('RENDER_EXTERNAL_HOSTNAME','').strip().lower()
 if HOST and (not HOST.endswith('.onrender.com') or any(x in HOST for x in '/:* ')):
     raise RuntimeError('Invalid Render hostname')
-app = FastAPI(title='HumanBridge Cloud Preview',version='6.5',docs_url=None,redoc_url=None,openapi_url=None)
+app = FastAPI(title='HumanBridge Cloud Preview',version='6.6',docs_url=None,redoc_url=None,openapi_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=['localhost','127.0.0.1','testserver']+([HOST] if HOST else []))
 @app.middleware('http')
 async def security(request:Request, call_next):
@@ -28,7 +28,7 @@ async def security(request:Request, call_next):
 def demo_database_startup():
     data=snapshot()
     if data is not None:
-        print('HB_DEMO_DATABASE: verified read-only PostgreSQL snapshot; 9 departments; 3 fictional campaigns',flush=True)
+        print('HB_DEMO_DATABASE: verified read-only PostgreSQL snapshot; 9 departments; 3 fictional campaigns; 6 fictional partners',flush=True)
     else:
         print('HB_DEMO_DATABASE: unavailable; public demo data remains disabled',flush=True)
 @app.get('/')
@@ -46,7 +46,7 @@ def entry(module:str,lang:str='es',country:str='ES'):
             return {'module':m,'access':'information_only','operations_enabled':False,'reason':c['text']['why']}
     raise HTTPException(404,'Unknown department')
 @app.get('/health')
-def health(): return {'status':'ok','version':'6.5','guide_self_checks':self_check(),'external_ai_enabled':False,'financial_operations_enabled':False,'registration_enabled':False,'database_required':False}
+def health(): return {'status':'ok','version':'6.6','guide_self_checks':self_check(),'external_ai_enabled':False,'financial_operations_enabled':False,'registration_enabled':False,'database_required':False}
 @app.get('/assistant')
 def assistant_page():
     if 'ai' in HIDDEN: raise HTTPException(403,'Guide disabled')
@@ -71,5 +71,15 @@ def integration_page():
 def integration_snapshot():
     data=snapshot()
     if data is None: raise HTTPException(503,'Demo database unavailable')
-    return {**data,'modules':[m for m in data['modules'] if m['id'] not in HIDDEN],'campaigns':[] if 'donate' in HIDDEN else data['campaigns']}
+    return {'source':data['source'],'fictional':True,'financial_operations_enabled':False,'modules':[m for m in data['modules'] if m['id'] not in HIDDEN],'campaigns':[] if 'donate' in HIDDEN else data['campaigns']}
+@app.get('/partners')
+def partners_page():
+    if 'business' in HIDDEN: raise HTTPException(403,'Partner preview disabled')
+    return FileResponse(ROOT/'static/partners.html')
+@app.get('/api/v1/demo/partners')
+def partners_directory():
+    if 'business' in HIDDEN: raise HTTPException(403,'Partner preview disabled')
+    data=snapshot()
+    if data is None: raise HTTPException(503,'Demo directory unavailable')
+    return {'fictional':True,'commercial_enabled':False,'partners':data['partners']}
 app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')
