@@ -1,0 +1,41 @@
+"""Public information-only service. Never imports the local account or financial engines."""
+import os
+from pathlib import Path
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from catalog import catalogue, MODULES
+ROOT = Path(__file__).resolve().parent
+HIDDEN = frozenset(x.strip() for x in os.getenv('HB_GLOBAL_HIDE_MODULES','').split(',') if x.strip())
+if not HIDDEN.issubset({m[0] for m in MODULES}): raise RuntimeError('Invalid module configuration')
+HOST = os.getenv('RENDER_EXTERNAL_HOSTNAME','').strip().lower()
+if HOST and (not HOST.endswith('.onrender.com') or any(x in HOST for x in '/:* ')):
+    raise RuntimeError('Invalid Render hostname')
+app = FastAPI(title='HumanBridge Cloud Preview',version='6.1',docs_url=None,redoc_url=None,openapi_url=None)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=['localhost','127.0.0.1','testserver']+([HOST] if HOST else []))
+@app.middleware('http')
+async def security(request:Request, call_next):
+    if request.method not in ('GET','HEAD'):
+        response=JSONResponse({'detail':'Read-only demonstration'},405)
+    else:
+        response=await call_next(request)
+    response.headers.update({'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Permissions-Policy':'camera=(), microphone=(), geolocation=(), payment=()','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'",'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'})
+    return response
+@app.get('/')
+def home(): return FileResponse(ROOT/'static/index.html')
+@app.get('/api/v1/catalog')
+def get_catalog(lang:str='es',country:str='ES'):
+    try:return catalogue(lang,country,False,HIDDEN)
+    except ValueError:raise HTTPException(422,'Unsupported language or country')
+@app.get('/api/v1/modules/{module}/entry')
+def entry(module:str,lang:str='es',country:str='ES'):
+    c=get_catalog(lang,country)
+    for m in c['modules']:
+        if m['id']==module:
+            if not m['information_enabled']:raise HTTPException(403,'Preview disabled')
+            return {'module':m,'access':'information_only','operations_enabled':False,'reason':c['text']['why']}
+    raise HTTPException(404,'Unknown department')
+@app.get('/health')
+def health(): return {'status':'ok','version':'6.1','financial_operations_enabled':False,'registration_enabled':False,'database_required':False}
+app.mount('/static',StaticFiles(directory=ROOT/'static'),name='static')

@@ -1,0 +1,13 @@
+'use strict';
+const $=id=>document.getElementById(id);let snapshot=null, revision=0, detailRevision=0;
+const glyph={heart:'♡',handshake:'↔',home:'⌂',swap:'⇄',coin:'◎',spark:'✧',wallet:'▣',building:'▤',globe:'◉'};
+function make(tag,cls,content){const e=document.createElement(tag);if(cls)e.className=cls;if(content!==undefined)e.textContent=content;return e;}
+function params(){return new URLSearchParams({lang:$('lang').value,country:$('country').value}).toString();}
+async function load(){const rev=++revision;detailRevision++;if($('detail').open)$('detail').close();$('modules').replaceChildren();$('waitlink').hidden=true;$('waitlink').removeAttribute('href');$('waitnote').hidden=true;$('waitoff').hidden=false;
+ try{const r=await fetch('/api/v1/catalog?'+params());if(!r.ok)throw Error();const c=await r.json();if(rev!==revision)return;snapshot=c;document.documentElement.lang=c.language;document.querySelectorAll('[data-t]').forEach(e=>{if(c.text[e.dataset.t])e.textContent=c.text[e.dataset.t]});$('lang').setAttribute('aria-label',c.text.language);$('country').setAttribute('aria-label',c.text.country);Array.from($('country').options).forEach(o=>{o.textContent=c.countries[o.value]||o.value});
+ c.modules.forEach(m=>{const el=make('article','module'),top=make('div','module-top');top.append(make('span','glyph',glyph[m.icon]||'•'),make('span','state',c.text[m.status]));const b=make('button','',c.text.details);b.type='button';b.disabled=!m.information_enabled;b.dataset.module=m.id;b.addEventListener('click',()=>detail(m.id));el.append(top,make('h3','',m.name),make('p','',m.description),b);$('modules').append(el)});
+ // No arbitrary server-supplied link is accepted by the client.
+
+ }catch(e){if(rev!==revision)return;snapshot=null;$('status').textContent='Error / Server unavailable. No operational access.';}}
+async function detail(id){const seq=++detailRevision, rev=revision;try{const r=await fetch('/api/v1/modules/'+encodeURIComponent(id)+'/entry?'+params());if(!r.ok)throw Error();const d=await r.json();if(seq!==detailRevision||rev!==revision)return;const t=snapshot.text,m=d.module;$('detailbody').replaceChildren(make('h2','dialog-title',m.name),make('p','dialog-copy',m.description),make('div','blocked',t.blocked),make('p','dialog-copy',d.reason),make('p','detail-ref',t.evidence+': '+m.reference));$('detail').showModal();}catch(e){if(seq===detailRevision&&rev===revision)$('status').textContent=snapshot?.text.error||'Server unavailable';}}
+$('lang').addEventListener('change',load);$('country').addEventListener('change',load);$('close').addEventListener('click',()=>{$('detail').close();detailRevision++});load();
